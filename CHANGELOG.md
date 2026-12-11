@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 - 2026-12-11
 
 - Read a top-level `openapi do ... end` block in templates as a structure declaration and remove it from the rendering code; nested or repeated blocks are compile errors.
 - Add `Jbuilder.openapi_templates(root)`, which exports every template with its declaration, written field names and rendered partials.
