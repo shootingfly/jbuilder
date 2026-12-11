@@ -127,6 +127,30 @@ end
 
 Unknown paths, missing or extra locals, and dynamic paths are reported during compilation. Named expressions are evaluated once; `false` and `nil` are passed unchanged. Templates are compiled into the application, so neither template files nor the build-time compiler are required at runtime. Existing layouts and embedded templates remain supported.
 
+## Documenting the structure: `openapi do`
+
+A template may end with one top-level `openapi do ... end` block that declares its public structure for documentation tools. Jbuilder only reads the declaration; a tool such as Runcobo decides what the types and options mean.
+
+```crystal
+json.id post.id
+json.title post.title
+json.author do |json|
+  json.partial! "users/partials/user", user: post.author
+end
+
+openapi do
+  field :id, Int64
+  field :title, String, desc: "Title", eg: "Hello"
+  field :author, Object, desc: "Author" do
+    partial "users/partials/user"
+  end
+end
+```
+
+The template compiler removes the block from the rendering code, so rendering is unchanged and the block never conflicts with methods of the caller. The block must be at the top level of the template, and a template has at most one. It contains only `field :name, Type, option: literal` (with an optional block of nested items) and `partial "path"`; option values must be literals.
+
+`Jbuilder.openapi_templates(root)` returns every template under a root as `Jbuilder::OpenAPI::Template`: its path, file, partial locals, the field names its rendering code writes (`json.name`, `set!`, `array!`, `hash!`), the partials it renders, and the declaration, if any. Only programs that call it compile this data.
+
 ## An example using Kemal
 https://github.com/shootingfly/kemal-jbuilder-example
 
