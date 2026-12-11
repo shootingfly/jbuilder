@@ -1,8 +1,6 @@
 require "./spec_helper"
 require "file_utils"
 
-Jbuilder.templates "spec/partial_views"
-
 describe "partial templates with named locals" do
   it "renders nested partials on the current builder and retains false values" do
     io = IO::Memory.new

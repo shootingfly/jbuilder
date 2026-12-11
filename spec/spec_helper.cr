@@ -1,6 +1,8 @@
 require "spec"
 require "../src/jbuilder"
 
+Jbuilder.templates "spec/partial_views"
+
 struct UserCase
   property id : Int64
   property nick_name : String
