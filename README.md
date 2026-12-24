@@ -1,178 +1,191 @@
 # Jbuilder
-[![Crystal CI](https://github.com/shootingfly/jbuilder/actions/workflows/crystal.yml/badge.svg)](https://github.com/shootingfly/jbuilder/actions/workflows/crystal.yml)
-[![GitHub release](https://img.shields.io/github/release/shootingfly/jbuilder.svg)](https://github.com/shootingfly/jbuilder/releases)
 
-Generate JSON objects with a Builder-style DSL, inspired by jbuilder (<https://github.com/rails/jbuilder>)
+[![Crystal CI](https://github.com/shootingfly/jbuilder/actions/workflows/crystal.yml/badge.svg?branch=main)](https://github.com/shootingfly/jbuilder/actions/workflows/crystal.yml)
+[![Latest release](https://img.shields.io/github/v/release/shootingfly/jbuilder)](https://github.com/shootingfly/jbuilder/releases)
+[![Crystal](https://img.shields.io/badge/crystal-%3E%3D%201.4-black?logo=crystal)](https://crystal-lang.org)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-## Installation
+Write JSON the way it looks, in Crystal. Build it in your code or in `.jbuilder` template files, which are compiled into your program. Inspired by [jbuilder](https://github.com/rails/jbuilder) for Rails.
 
-1. Add the dependency to your `shard.yml`:
+```crystal
+Jbuilder.new do |json|
+  json.id 1
+  json.title "Hello"
+  json.author do |json|
+    json.name "Ada"
+  end
+  json.array!("comments", ["Nice", "Thanks"]) do |json, body|
+    json.body body
+  end
+end.to_json
+```
 
-   ```yaml
-   dependencies:
-     jbuilder:
-       github: shootingfly/jbuilder
-       version: 1.2.0
-   ```
+```json
+{"id":1,"title":"Hello","author":{"name":"Ada"},"comments":[{"body":"Nice"},{"body":"Thanks"}]}
+```
 
-2. Run `shards install`
+- [Install](#install)
+- [Build JSON](#build-json)
+- [Template files](#template-files)
+- [Layouts](#layouts)
+- [Partials](#partials)
+- [Describe the structure](#describe-the-structure)
 
-## Usage
+## Install
+
+Add this to `shard.yml` and run `shards install`:
+
+```yaml
+dependencies:
+  jbuilder:
+    github: shootingfly/jbuilder
+    version: ~> 1.2.0
+```
 
 ```crystal
 require "jbuilder"
 ```
 
-First, write down the code.
-```crystal
-Jbuilder.new do |json|
-  json.null nil
-  json.code 200
-  json.msg "ok"
-  json.merge!({"code" => 201})
-  json.array! "array1", [1, 1.0, "1"]
-  json.array!("array2", [1, 2, 3, 4]) do |json, item|
-    json.code item
-  end
-  json.data do |json|
-    json.code 400
-    json.array! "array3", [1, 1.0, "1"]
-  end
-  json.set!("custom_field", %w[1 2])
-end.to_json
-```
+[Runcobo](https://github.com/runcobo/runcobo) apps have it already. See its [guide to views](https://runcobo.github.io/runcobo/guide/views).
 
-Then you can see, 
-```json
-{
-  "null":null,
-  "code":201,
-  "msg":"ok",
-  "array1":[
-    1,
-    1.0,
-    "1"
-  ],
-  "array2":[
-    {
-      "code":1
-    },
-    {
-      "code":2
-    },
-    {
-      "code":3
-    },
-    {
-      "code":4
-    }
-  ],
-  "data":{
-    "code":400,
-    "array3":[
-      1,
-      1.0,
-      "1"
-    ]
-  },
-  "custom_field":[
-    "1",
-    "2"
-  ]
-}
-```
+## Build JSON
 
-## Parsed and nested values
+| | Result |
+| --- | --- |
+| `json.title "Hello"` | `"title":"Hello"` |
+| `json.author do \|json\| ... end` | `"author":{...}` |
+| `json.tags ["a", "b"]` | `"tags":["a","b"]` |
+| `json.array!("posts", posts) do \|json, post\| ... end` | `"posts":[{...},{...}]`, an object for each item |
+| `json.array!("ids", ids)` | `"ids":[1,2]` |
+| `json.hash!("meta", {"page" => 1})` | `"meta":{"page":1}` |
+| `json.set!("created-at", "today")` | `"created-at":"today"`, for names that aren't valid in Crystal |
+| `json.merge!({"id" => 2})` | Adds the fields to the current object, replacing those with the same name |
 
-Fields accept `JSON::Any` directly, including parsed objects and arrays. Arrays,
-hashes, tuples and named tuples can mix native values with parsed values at any
-depth. `array!`, `hash!` and `merge!` use the same recursive conversion; null,
-false and numeric types are preserved. Containers are copied when assigned, so
-later source changes do not alter the rendered value.
+Values can be strings, numbers, booleans, `nil`, `Time` and `JSON::Any`, and arrays, tuples, hashes and named tuples of them, at any depth. Containers are copied, so changing one later doesn't change the JSON.
+
+The result is always an object. To return a list, put it in a field.
+
+## Template files
+
+A template is what you'd write inside the block:
 
 ```crystal
-document = JSON.parse(%({"items":[null,false,{"name":"example"}]}))
-Jbuilder.new do |json|
-  json.document document
-  json.array!("items", document["items"].as_a)
+# src/views/posts/show.jbuilder
+json.id post[:id]
+json.title post[:title]
+```
+
+`Jbuilder.embed` renders it to an `IO`, such as a response. The template sees the local variables around the call:
+
+```crystal
+require "http/server"
+require "jbuilder"
+
+server = HTTP::Server.new do |context|
+  post = {id: 1, title: "Hello"}
+  context.response.content_type = "application/json"
+  Jbuilder.embed "src/views/posts/show.jbuilder", context.response
 end
 ```
 
-## Partial templates with explicit locals
+```json
+{"id":1,"title":"Hello"}
+```
 
-Register the template directory once at the top level:
+Paths start at the folder you compile in. Templates become part of the program, so you don't need the files on the server.
+
+## Layouts
+
+A layout wraps every template in the same structure. It's a whole builder, with `yield_content` where the template goes:
+
+```crystal
+# src/views/layouts/application.jbuilder
+Jbuilder.new do |json|
+  json.code 200
+  json.data do |json|
+    yield_content
+  end
+end
+```
+
+Pass it as the third argument:
+
+```crystal
+Jbuilder.embed "src/views/posts/show.jbuilder", io, "src/views/layouts/application.jbuilder"
+```
+
+```json
+{"code":200,"data":{"id":1,"title":"Hello"}}
+```
+
+## Partials
+
+A partial is a template that others reuse. Say once where your templates are:
 
 ```crystal
 Jbuilder.templates "src/views"
 ```
 
-A reusable template declares its required local variables on the first line. For example, `src/views/users/profile.jbuilder`:
+Its first line names the variables it needs:
 
 ```crystal
 # locals: user, active
-json.id user.id
-json.name user.name
+json.id user[:id]
+json.name user[:name]
 json.active active
 ```
 
-Call it from an embedded `.jbuilder` template using named locals:
+Save it as `src/views/users/profile.jbuilder`, and call it from any template with those variables:
 
 ```crystal
-json.user do |json|
-  json.partial! "users/profile", user: user, active: false
+json.author do |json|
+  json.partial! "users/profile", user: post[:author], active: true
 end
 ```
 
-`partial!` is a template directive compiled by `Jbuilder.embed`, rather than a runtime file loader. Paths are literal strings relative to the registered directory; the `.jbuilder` suffix is optional. Each partial runs in a separate method on the current builder, with only its declared locals. The caller's local variables remain unchanged. Nested partials must also pass their locals explicitly.
+The path must be a literal string, and starts at the folder you registered. A partial sees only what you pass, and can't change the caller's variables. A wrong path, or a missing or extra variable, is a compile error.
 
-Unknown paths, missing or extra locals, and dynamic paths are reported during compilation. Named expressions are evaluated once; `false` and `nil` are passed unchanged. Templates are compiled into the application, so neither template files nor the build-time compiler are required at runtime. Existing layouts and embedded templates remain supported.
+`partial!` works in template files only, not in `Jbuilder.new` blocks.
 
-## Documenting the structure: `openapi do`
+## Describe the structure
 
-A template may end with one top-level `openapi do ... end` block that declares its public structure for documentation tools. Jbuilder only reads the declaration; a tool such as Runcobo decides what the types and options mean.
+For documentation tools, a template can describe its fields in an `openapi` block. It has no effect on the JSON.
 
 ```crystal
-json.id post.id
-json.title post.title
+json.id post[:id]
+json.title post[:title]
 json.author do |json|
-  json.partial! "users/partials/user", user: post.author
+  json.partial! "users/profile", user: post[:author], active: true
 end
 
 openapi do
   field :id, Int64
   field :title, String, desc: "Title", eg: "Hello"
   field :author, Object, desc: "Author" do
-    partial "users/partials/user"
+    partial "users/profile"
   end
 end
 ```
 
-The template compiler removes the block from the rendering code, so rendering is unchanged and the block never conflicts with methods of the caller. The block must be at the top level of the template, and a template has at most one. It contains only `field :name, Type, option: literal` (with an optional block of nested items) and `partial "path"`; option values must be literals.
+A template has at most one block, at its top level. It contains only `field :name, Type, option: value`, with an optional block for nested fields, and `partial "path"`. Option values must be literals.
 
-`Jbuilder.openapi_templates(root)` returns every template under a root as `Jbuilder::OpenAPI::Template`: its path, file, partial locals, the field names its rendering code writes (`json.name`, `set!`, `array!`, `hash!`), the partials it renders, and the declaration, if any. Only programs that call it compile this data.
+`Jbuilder.openapi_templates("src/views")` returns all templates with their declarations, as `Jbuilder::OpenAPI::Template`. What the types and options mean is up to the tool. Runcobo makes [OpenAPI documents](https://runcobo.github.io/runcobo/guide/openapi) from them.
 
-## An example using Kemal
-https://github.com/shootingfly/kemal-jbuilder-example
+## Example
 
-## Changelog
-+ **v1.0.0**
-  + Support Crystal 1.0.0
-+ **v0.3.0**
-  + Support Tuple and Named Tuple
-  + Support render with layout and child template
-+ **v0.2.0**
-  + Support Kilt
-+ **v0.1.0**
-  + First Release
+[kemal-jbuilder-example](https://github.com/shootingfly/kemal-jbuilder-example) uses it with Kemal.
 
 ## Contributing
 
-1. Fork it (<https://github.com/shootingfly/jbuilder/fork>)
-2. Create your feature branch (`git checkout -b my-new-feature`)
-3. Commit your changes (`git commit -am 'Add some feature'`)
-4. Push to the branch (`git push origin my-new-feature`)
-5. Create a new Pull Request
+Pull requests are welcome. Before you open one, run:
 
-## Contributors
+```sh
+crystal spec
+crystal tool format src spec
+```
 
-- [Shooting Fly](https://github.com/shootingfly) - creator and maintainer
+[CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
+
+## License
+
+[MIT](LICENSE)
