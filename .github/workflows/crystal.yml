@@ -2,21 +2,29 @@ name: Crystal CI
 
 on:
   push:
-    branches: [ "main" ]
   pull_request:
-    branches: [ "main" ]
+  # Weekly, Monday 02:00 UTC, to notice when a new Crystal release breaks something.
+  schedule:
+    - cron: "0 2 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  build:
-
-    runs-on: ubuntu-latest
-
-    container:
-      image: crystallang/crystal
-
+  spec:
+    name: Spec (Crystal ${{ matrix.crystal }})
+    strategy:
+      fail-fast: false
+      matrix:
+        crystal: ["1.4.0", latest]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
-    - uses: actions/checkout@v4
-    - name: Install dependencies
-      run: shards install
-    - name: Run tests
-      run: crystal spec
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: crystal-lang/install-crystal@47f17b5ecff0cc09e96fa95f5220311329bf4bc8 # v1
+        with:
+          crystal: ${{ matrix.crystal }}
+      - run: crystal spec
+      - run: crystal tool format --check src spec
+        if: matrix.crystal == 'latest'
