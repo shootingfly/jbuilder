@@ -4,6 +4,6 @@ version: 1.2.0
 authors:
   - shootingfly
 
-crystal: 1.0.0
+crystal: 1.4.0
 
 license: MIT
