@@ -63,7 +63,7 @@ require "jbuilder"
 
 Values can be strings, numbers, booleans, `nil`, `Time` and `JSON::Any`, and arrays, tuples, hashes and named tuples of them, at any depth. Containers are copied, so changing one later doesn't change the JSON.
 
-The result is always an object. To return a list, put it in a field.
+The outermost JSON is always an object, never an array. To return a list, give it a name: `json.array!("posts", posts)` makes `{"posts":[...]}`.
 
 ## Template files
 
